@@ -5,27 +5,39 @@ import "./board.css";
 
 const COLORS = ["lime", "blue", "pink"];
 
+// A new, unique label for a group of notes.
+const makeGroupId = () =>
+  "g-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
 export default function Board({ board, onLeave }) {
   const boardId = board.code;
   const [notes, setNotes] = useState([]);
   const [text, setText] = useState("");
   const [copied, setCopied] = useState(false);
+  const [selected, setSelected] = useState([]); // ids of notes ticked for grouping
 
   useEffect(() => {
     const onState = (all) => setNotes(all);
     const onAdded = (note) => setNotes((prev) => [...prev, note]);
     const onUpdated = (u) =>
       setNotes((prev) => prev.map((n) => (n._id === u._id ? u : n)));
+    // The server says: these notes now belong to this group (or null = ungrouped).
+    const onGrouped = ({ noteIds, groupId }) =>
+      setNotes((prev) =>
+        prev.map((n) => (noteIds.includes(n._id) ? { ...n, groupId } : n))
+      );
 
     socket.on("board-state", onState);
     socket.on("note-added", onAdded);
     socket.on("note-updated", onUpdated);
+    socket.on("notes-grouped", onGrouped);
     socket.emit("join-board", boardId);
 
     return () => {
       socket.off("board-state", onState);
       socket.off("note-added", onAdded);
       socket.off("note-updated", onUpdated);
+      socket.off("notes-grouped", onGrouped);
     };
   }, [boardId]);
 
@@ -34,6 +46,26 @@ export default function Board({ board, onLeave }) {
     if (!text.trim()) return;
     socket.emit("add-note", { boardId, text: text.trim(), x: 0, y: 0 });
     setText("");
+  }
+
+  function toggleSelect(id) {
+    setSelected((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  function groupSelected() {
+    if (selected.length < 2) return;
+    socket.emit("group-notes", {
+      noteIds: selected,
+      groupId: makeGroupId(),
+      boardId,
+    });
+    setSelected([]);
+  }
+
+  function ungroup(noteIds) {
+    socket.emit("group-notes", { noteIds, groupId: null, boardId });
   }
 
   async function copyCode() {
@@ -45,6 +77,44 @@ export default function Board({ board, onLeave }) {
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   }
+
+  // Split notes into loose notes and groups. Each note keeps the color of its
+  // position in the full list, so colors don't jump around when grouping.
+  const colorOf = (id) =>
+    COLORS[notes.findIndex((n) => n._id === id) % COLORS.length];
+  const loose = notes.filter((n) => !n.groupId);
+  const groupIds = [...new Set(notes.filter((n) => n.groupId).map((n) => n.groupId))];
+  const groups = groupIds.map((gid) => ({
+    id: gid,
+    notes: notes.filter((n) => n.groupId === gid),
+  }));
+
+  const renderNote = (n) => {
+    const isSelected = selected.includes(n._id);
+    return (
+      <div
+        key={n._id}
+        className={`idea-note note-${colorOf(n._id)}${isSelected ? " is-selected" : ""}`}
+      >
+        <button
+          className={`select-note${isSelected ? " select-note--on" : ""}`}
+          aria-label={isSelected ? "Unselect this idea" : "Select this idea to group"}
+          aria-pressed={isSelected}
+          onClick={() => toggleSelect(n._id)}
+        >
+          {isSelected ? "✓" : ""}
+        </button>
+        <strong>{n.text}</strong>
+        <button
+          className="vote-button"
+          aria-label="Vote for this idea"
+          onClick={() => socket.emit("vote", { id: n._id, boardId })}
+        >
+          👍 {n.votes}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <main className="board-page">
@@ -84,25 +154,61 @@ export default function Board({ board, onLeave }) {
           </div>
         </form>
 
-        {notes.length === 0 ? (
-          <p className="empty-note">No ideas yet. Add the first one above.</p>
-        ) : (
-          <div className="note-wall">
-            {notes.map((n, i) => (
-              <div
-                className={`idea-note note-${COLORS[i % COLORS.length]}`}
-                key={n._id}
-              >
-                <strong>{n.text}</strong>
-                <button
-                  className="vote-button"
-                  aria-label="Vote for this idea"
-                  onClick={() => socket.emit("vote", { id: n._id, boardId })}
-                >
-                  👍 {n.votes}
+        {notes.length > 1 && (
+          <div className="group-bar">
+            <p>
+              {selected.length === 0
+                ? "Tick two or more ideas to group them."
+                : `${selected.length} selected`}
+            </p>
+            <div>
+              {selected.length > 0 && (
+                <button type="button" onClick={() => setSelected([])}>
+                  clear
                 </button>
-              </div>
-            ))}
+              )}
+              <button
+                type="button"
+                className="group-bar__go"
+                disabled={selected.length < 2}
+                onClick={groupSelected}
+              >
+                group selected
+              </button>
+            </div>
+          </div>
+        )}
+
+        {notes.length === 0 && (
+          <p className="empty-note">No ideas yet. Add the first one above.</p>
+        )}
+
+        {groups.map((g, i) => (
+          <div className="group-box" key={g.id}>
+            <div className="group-box__head">
+              <h3>
+                group {i + 1}
+                <span>
+                  {g.notes.length} ideas ·{" "}
+                  {g.notes.reduce((sum, n) => sum + (n.votes || 0), 0)} votes
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => ungroup(g.notes.map((n) => n._id))}
+              >
+                ungroup
+              </button>
+            </div>
+            <div className="note-wall">
+              {g.notes.map(renderNote)}
+            </div>
+          </div>
+        ))}
+
+        {loose.length > 0 && (
+          <div className="note-wall">
+            {loose.map(renderNote)}
           </div>
         )}
       </section>

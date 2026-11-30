@@ -1,10 +1,9 @@
 # Ideation-for-All-Project
 
 
-# Backend API
+# Live URL
 
-Base URL: https://ideation-for-all-project-4.onrender.com
-(Free tier: first request after inactivity can take ~50s.)
+https://ideation-for-all-project-client.vercel.app
 
 ## REST
 - POST /boards          body: { name? }   → 201 { code, name, _id }

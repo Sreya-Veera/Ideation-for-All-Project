@@ -46,3 +46,10 @@
   font-size: 13px;
   font-weight: 700;
 }
+.idea-wall,
+.idea-wall .new-note-form,
+.idea-wall .new-note-form input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}

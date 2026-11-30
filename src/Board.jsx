@@ -26,11 +26,17 @@ export default function Board({ board, onLeave }) {
       setNotes((prev) =>
         prev.map((n) => (noteIds.includes(n._id) ? { ...n, groupId } : n))
       );
+    // Someone deleted a note: drop it, and untick it if it was selected.
+    const onDeleted = ({ id }) => {
+      setNotes((prev) => prev.filter((n) => n._id !== id));
+      setSelected((prev) => prev.filter((x) => x !== id));
+    };
 
     socket.on("board-state", onState);
     socket.on("note-added", onAdded);
     socket.on("note-updated", onUpdated);
     socket.on("notes-grouped", onGrouped);
+    socket.on("note-deleted", onDeleted);
     socket.emit("join-board", boardId);
 
     return () => {
@@ -38,6 +44,7 @@ export default function Board({ board, onLeave }) {
       socket.off("note-added", onAdded);
       socket.off("note-updated", onUpdated);
       socket.off("notes-grouped", onGrouped);
+      socket.off("note-deleted", onDeleted);
     };
   }, [boardId]);
 
@@ -68,6 +75,11 @@ export default function Board({ board, onLeave }) {
     socket.emit("group-notes", { noteIds, groupId: null, boardId });
   }
 
+  function deleteNote(note) {
+    if (!window.confirm(`Delete "${note.text}"? Everyone on this board will lose it.`)) return;
+    socket.emit("delete-note", { id: note._id, boardId });
+  }
+
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(boardId);
@@ -78,10 +90,10 @@ export default function Board({ board, onLeave }) {
     window.setTimeout(() => setCopied(false), 1800);
   }
 
-  // Split notes into loose notes and groups. Each note keeps the color of its
-  // position in the full list, so colors don't jump around when grouping.
+  // Split notes into loose notes and groups. Each note's color comes from its
+  // id, so colors don't jump around when notes are grouped or deleted.
   const colorOf = (id) =>
-    COLORS[notes.findIndex((n) => n._id === id) % COLORS.length];
+    COLORS[[...String(id)].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % COLORS.length];
   const loose = notes.filter((n) => !n.groupId);
   const groupIds = [...new Set(notes.filter((n) => n.groupId).map((n) => n.groupId))];
   const groups = groupIds.map((gid) => ({
@@ -105,13 +117,22 @@ export default function Board({ board, onLeave }) {
           {isSelected ? "✓" : ""}
         </button>
         <strong>{n.text}</strong>
-        <button
-          className="vote-button"
-          aria-label="Vote for this idea"
-          onClick={() => socket.emit("vote", { id: n._id, boardId })}
-        >
-          👍 {n.votes}
-        </button>
+        <div className="note-actions">
+          <button
+            className="vote-button"
+            aria-label="Vote for this idea"
+            onClick={() => socket.emit("vote", { id: n._id, boardId })}
+          >
+            👍 {n.votes}
+          </button>
+          <button
+            className="note-delete"
+            aria-label="Delete this idea"
+            onClick={() => deleteNote(n)}
+          >
+            delete
+          </button>
+        </div>
       </div>
     );
   };

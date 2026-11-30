@@ -1,0 +1,48 @@
+/* Extra styles for the board screen. Imported by Board.jsx. */
+.idea-wall {
+  min-height: 0;
+  margin-top: 50px;
+  background: var(--white);
+}
+
+.idea-wall .new-note-form {
+  margin: 0 0 18px;
+}
+
+.note-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.note-wall .idea-note.note-lime { background: var(--lime); }
+.note-wall .idea-note.note-blue { background: var(--blue); }
+.note-wall .idea-note.note-pink { background: var(--pink); }
+
+.note-wall .idea-note strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.vote-button {
+  margin-top: 14px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--white);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.vote-button:hover {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.empty-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
